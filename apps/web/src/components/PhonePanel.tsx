@@ -1,9 +1,13 @@
 import {
   type BlockReason,
   type ContactWithPermission,
+  type MissedCallGroup,
+  type MissedCallMenuPhase,
   type SpeedDialSlot,
 } from "@tin-thimble/core";
 import { humanizeBlockReason } from "../format";
+
+export type AppMode = "v1" | "v2";
 
 export interface IncomingRingState {
   phoneNumber: string;
@@ -13,6 +17,7 @@ export interface IncomingRingState {
 }
 
 export interface PhoneViewProps {
+  mode: AppMode;
   handsetOffHook: boolean;
   speakerOn: boolean;
   voiceEnabled: boolean;
@@ -22,9 +27,14 @@ export interface PhoneViewProps {
   lastBlockReason: BlockReason | null;
   incomingRing: IncomingRingState | null;
   contacts: ContactWithPermission[];
+  missedMenuPhase: MissedCallMenuPhase;
+  currentMissedGroup: MissedCallGroup | null;
+  totalMissedGroups: number;
+  totalUnheardCount: number;
   onToggleHandset: () => void;
   onToggleSpeaker: () => void;
   onToggleVoice: () => void;
+  onOpenMissedCalls: () => void;
   onSpeedDial: (slot: SpeedDialSlot) => void;
   onKeypadDigit: (digit: string) => void;
   onClearDial: () => void;
@@ -50,11 +60,16 @@ export function PhonePanel(props: PhoneViewProps) {
     }
   }
 
+  const isReviewingMissed =
+    props.mode === "v2" && props.missedMenuPhase === "reviewing";
+
   return (
     <section className="card phone-shell" aria-label="Tin Thimble Phone">
       <div className="phone-header">
         <div>
-          <span className="eyebrow">Child Landline • V1 Baseline</span>
+          <span className="eyebrow">
+            Child Landline • {props.mode === "v2" ? "V2 Missed Calls" : "V1 Baseline"}
+          </span>
           <h2>Tin Thimble Handset</h2>
         </div>
         <div className="audio-toggles">
@@ -89,12 +104,13 @@ export function PhonePanel(props: PhoneViewProps) {
             {props.handsetOffHook
               ? props.activeCallLabel
                 ? `On Call: ${props.activeCallLabel} — Hang Up`
-                : "Handset Lifted — Hang Up"
+                : isReviewingMissed
+                  ? "Reviewing Missed Calls — Hang Up"
+                  : "Handset Lifted — Hang Up"
               : "Pick Up Handset"}
           </span>
         </button>
 
-        {/* Subtle coiled cord illustration */}
         <svg
           className="coiled-cord"
           viewBox="0 0 120 24"
@@ -136,9 +152,18 @@ export function PhonePanel(props: PhoneViewProps) {
         </div>
       )}
 
-      {/* Calm live audio caption strip (not a phone screen — reviewer accessibility aid) */}
+      {/* Calm live audio caption strip */}
       <div className="caption-strip" aria-live="polite">
-        <span className="caption-label">Audio Caption</span>
+        <div className="caption-header-row">
+          <span className="caption-label">
+            Spoken Audio Caption ({props.speakerOn ? "Speaker" : "Handset"})
+          </span>
+          {isReviewingMissed && props.currentMissedGroup && (
+            <span className="menu-badge">
+              Audio Menu Active • {props.currentMissedGroup.callerName}
+            </span>
+          )}
+        </div>
         <p className="caption-text">{props.caption}</p>
         {props.lastBlockReason && (
           <span className="status-chip blocked">
@@ -146,6 +171,55 @@ export function PhonePanel(props: PhoneViewProps) {
           </span>
         )}
       </div>
+
+      {/* V2 Thimble / Missed Calls Button */}
+      {props.mode === "v2" ? (
+        <div className="thimble-section">
+          <button
+            type="button"
+            className={`thimble-btn ${props.totalUnheardCount > 0 ? "has-unheard" : ""}`}
+            onClick={props.onOpenMissedCalls}
+          >
+            <span
+              className={`amber-dot ${props.totalUnheardCount > 0 ? "glowing" : ""}`}
+              aria-hidden="true"
+            />
+            <span className="thimble-btn-text">
+              <strong>Thimble • Missed Calls</strong>
+              <span className="thimble-sub">
+                {props.totalUnheardCount > 0
+                  ? "Gentle indicator lit — press to hear who called"
+                  : props.totalMissedGroups > 0
+                    ? "All caught up — press to replay recent missed calls"
+                    : "No missed calls right now"}
+              </span>
+            </span>
+          </button>
+
+          {isReviewingMissed && (
+            <div className="menu-hints" aria-label="Missed call keypad guide">
+              <span>
+                <strong>1</strong> Call Back
+              </span>
+              <span>
+                <strong>2</strong> Next Caller
+              </span>
+              <span>
+                <strong>3</strong> Repeat
+              </span>
+              <span>
+                <strong>4</strong> Message
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="v1-note">
+          <strong>V1 Baseline Mode:</strong> No child-facing missed-call button
+          exists yet — switch to <strong>V2</strong> above to hear the screen-free
+          missed-call experience.
+        </p>
+      )}
 
       {/* 4 Tactile Speed Dial Buttons */}
       <div className="speed-dial-section">
@@ -177,47 +251,60 @@ export function PhonePanel(props: PhoneViewProps) {
       <div className="keypad-section">
         <div className="dial-bar">
           <span className="dial-buffer">
-            {props.dialBuffer || "Dial a number (or 911)"}
+            {isReviewingMissed
+              ? "Menu mode: press 1, 2, 3, or 4"
+              : props.dialBuffer || "Dial a number (or 911)"}
           </span>
-          <div className="dial-bar-actions">
-            {props.dialBuffer && (
+          {!isReviewingMissed && (
+            <div className="dial-bar-actions">
+              {props.dialBuffer && (
+                <button
+                  type="button"
+                  className="btn-ghost-sm"
+                  onClick={props.onClearDial}
+                >
+                  Clear
+                </button>
+              )}
               <button
                 type="button"
-                className="btn-ghost-sm"
-                onClick={props.onClearDial}
+                className="btn-primary-sm"
+                onClick={props.onDialNumber}
+                disabled={!props.dialBuffer}
               >
-                Clear
+                Call
               </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary-sm"
-              onClick={props.onDialNumber}
-              disabled={!props.dialBuffer}
-            >
-              Call
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="keypad-grid">
-          {KEYPAD_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="keypad-btn"
-              onClick={() => props.onKeypadDigit(key)}
-            >
-              {key}
-            </button>
-          ))}
+          {KEYPAD_KEYS.map((key) => {
+            const menuHint =
+              isReviewingMissed && key === "1"
+                ? "Call back"
+                : isReviewingMissed && key === "2"
+                  ? "Next"
+                  : isReviewingMissed && key === "3"
+                    ? "Repeat"
+                    : isReviewingMissed && key === "4"
+                      ? "Message"
+                      : null;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`keypad-btn ${menuHint ? "menu-key" : ""}`}
+                onClick={() => props.onKeypadDigit(key)}
+              >
+                <span>{key}</span>
+                {menuHint && <span className="key-sublabel">{menuHint}</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
-
-      <p className="v1-note">
-        <strong>V1 Baseline:</strong> No child-facing missed-call browser exists
-        yet — missed calls are reviewed in the Parent Companion app on the right.
-      </p>
     </section>
   );
 }

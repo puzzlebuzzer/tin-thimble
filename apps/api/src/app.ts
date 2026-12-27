@@ -56,7 +56,7 @@ export async function buildApp(
 
   app.get("/api/v1/health", async () => ({
     status: "ok",
-    version: "1.0.0",
+    version: "2.0.0",
   }));
 
   // ---------------------------------------------------------------------------
@@ -160,6 +160,14 @@ export async function buildApp(
       const calls = service.listCallRecords(request.params.id, { missedOnly });
       return { calls };
     });
+
+    // V2 Parent Event Stream & Metrics
+    parent.get<{ Params: { id: string } }>(
+      "/api/v2/parent/devices/:id/events",
+      async (request) => {
+        return service.getDeviceEvents(request.params.id);
+      },
+    );
   });
 
   // ---------------------------------------------------------------------------
@@ -206,6 +214,54 @@ export async function buildApp(
         durationSeconds: request.body.durationSeconds,
         hasVoicemail: request.body.hasVoicemail,
         voicemailText: request.body.voicemailText,
+        now: parseOptionalNow(request.body.now),
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    // V2 Device Endpoints — Child-Accessible Missed Calls & Live Callback Gate
+    // -------------------------------------------------------------------------
+    device.get<{
+      Querystring: { deviceId?: string; logOpen?: string; now?: string };
+    }>("/api/v2/device/missed-calls", async (request) => {
+      return service.getMissedCallGroups(
+        request.query.deviceId ?? DEFAULT_DEVICE_ID,
+        {
+          logOpenEvent: request.query.logOpen === "true",
+          now: parseOptionalNow(request.query.now),
+        },
+      );
+    });
+
+    device.post<{
+      Body: { deviceId?: string; callIds: string[]; now?: string };
+    }>("/api/v2/device/missed-calls/mark-heard", async (request) => {
+      if (!Array.isArray(request.body?.callIds)) {
+        throw new DomainError("VALIDATION_ERROR", "callIds array is required");
+      }
+      const reviews = service.markMissedCallsHeard({
+        deviceId: request.body.deviceId ?? DEFAULT_DEVICE_ID,
+        callIds: request.body.callIds,
+        now: parseOptionalNow(request.body.now),
+      });
+      return { reviews };
+    });
+
+    device.post<{
+      Body: {
+        deviceId?: string;
+        callId: string;
+        durationSeconds?: number;
+        now?: string;
+      };
+    }>("/api/v2/device/callbacks", async (request) => {
+      if (!request.body?.callId) {
+        throw new DomainError("VALIDATION_ERROR", "callId is required");
+      }
+      return service.requestCallback({
+        deviceId: request.body.deviceId ?? DEFAULT_DEVICE_ID,
+        callId: request.body.callId,
+        durationSeconds: request.body.durationSeconds,
         now: parseOptionalNow(request.body.now),
       });
     });

@@ -1,10 +1,12 @@
 import {
+  type CallEvent,
   type CallRecord,
   type CallingHoursRule,
   type Contact,
   type ContactPermission,
   type Device,
   type Family,
+  type MissedCallReview,
   type SpeedDialAssignment,
   type SpeedDialSlot,
   normalizePhoneNumber,
@@ -38,6 +40,16 @@ export interface TinThimbleRepository {
     deviceId: string,
     options?: { missedOnly?: boolean },
   ): CallRecord[];
+
+  // V2 additive repository methods
+  addCallEvent(event: CallEvent): CallEvent;
+  listCallEventsByDevice(deviceId: string): CallEvent[];
+  markMissedCallsHeard(
+    deviceId: string,
+    callIds: string[],
+    heardAt: string,
+  ): MissedCallReview[];
+  listMissedCallReviewsByDevice(deviceId: string): MissedCallReview[];
 }
 
 export class InMemoryRepository implements TinThimbleRepository {
@@ -48,6 +60,8 @@ export class InMemoryRepository implements TinThimbleRepository {
   private speedDials = new Map<string, SpeedDialAssignment>();
   private callingHours = new Map<string, CallingHoursRule>();
   private callRecords: CallRecord[] = [];
+  private callEvents: CallEvent[] = [];
+  private missedCallReviews = new Map<string, MissedCallReview>();
 
   constructor(seed: SeedDataset | null = createSeedDataset()) {
     if (seed) {
@@ -208,6 +222,50 @@ export class InMemoryRepository implements TinThimbleRepository {
         return true;
       })
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .map((r) => ({ ...r }));
+  }
+
+  addCallEvent(event: CallEvent): CallEvent {
+    this.callEvents.push({
+      ...event,
+      metadata: event.metadata ? { ...event.metadata } : null,
+    });
+    return { ...event };
+  }
+
+  listCallEventsByDevice(deviceId: string): CallEvent[] {
+    return this.callEvents
+      .filter((e) => e.deviceId === deviceId)
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+      .map((e) => ({
+        ...e,
+        metadata: e.metadata ? { ...e.metadata } : null,
+      }));
+  }
+
+  markMissedCallsHeard(
+    deviceId: string,
+    callIds: string[],
+    heardAt: string,
+  ): MissedCallReview[] {
+    const saved: MissedCallReview[] = [];
+    for (const callId of callIds) {
+      const key = `${deviceId}::${callId}`;
+      const existing = this.missedCallReviews.get(key);
+      if (existing) {
+        saved.push({ ...existing });
+      } else {
+        const review: MissedCallReview = { callId, deviceId, heardAt };
+        this.missedCallReviews.set(key, review);
+        saved.push({ ...review });
+      }
+    }
+    return saved;
+  }
+
+  listMissedCallReviewsByDevice(deviceId: string): MissedCallReview[] {
+    return Array.from(this.missedCallReviews.values())
+      .filter((r) => r.deviceId === deviceId)
       .map((r) => ({ ...r }));
   }
 }

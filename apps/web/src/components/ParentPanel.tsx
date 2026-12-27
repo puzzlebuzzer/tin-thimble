@@ -1,7 +1,9 @@
 import { useState } from "react";
 import {
+  type CallEvent,
   type CallRecord,
   type CallingHoursRule,
+  type DeviceEventMetrics,
   type DeviceOverview,
   type PermissionStatus,
   type SpeedDialSlot,
@@ -15,10 +17,14 @@ import {
   minutesToTimeInput,
   timeInputToMinutes,
 } from "../format";
+import type { AppMode } from "./PhonePanel";
 
 export interface ParentPanelProps {
+  mode: AppMode;
   overview: DeviceOverview;
   calls: CallRecord[];
+  events: CallEvent[];
+  metrics: DeviceEventMetrics;
   simulatedNow: Date;
   onAddContact: (input: {
     name: string;
@@ -32,18 +38,16 @@ export interface ParentPanelProps {
   onUpdateCallingHours: (rule: CallingHoursRule) => void;
 }
 
-type ParentTab = "calls" | "contacts" | "hours";
+type ParentTab = "calls" | "contacts" | "hours" | "events";
 
 export function ParentPanel(props: ParentPanelProps) {
   const [tab, setTab] = useState<ParentTab>("calls");
   const [missedOnly, setMissedOnly] = useState(false);
 
-  // Add contact state
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newRel, setNewRel] = useState("");
 
-  // Rename state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
 
@@ -125,11 +129,51 @@ export function ParentPanel(props: ParentPanelProps) {
         >
           Calling Hours
         </button>
+        {props.mode === "v2" && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "events"}
+            className={`tab-btn ${tab === "events" ? "active" : ""}`}
+            onClick={() => setTab("events")}
+          >
+            V2 Events ({props.events.length})
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Call Logs */}
       {tab === "calls" && (
         <div className="tab-body">
+          {props.mode === "v2" && (
+            <div className="metrics-strip">
+              <div className="metric-box">
+                <span className="metric-num">
+                  {props.metrics.missedHistoryOpens}
+                </span>
+                <span className="metric-lbl">History Opens</span>
+              </div>
+              <div className="metric-box">
+                <span className="metric-num">
+                  {props.metrics.callbackAttempts}
+                </span>
+                <span className="metric-lbl">Callbacks Tried</span>
+              </div>
+              <div className="metric-box">
+                <span className="metric-num">
+                  {props.metrics.callbacksConnected}
+                </span>
+                <span className="metric-lbl">Connected</span>
+              </div>
+              <div className="metric-box">
+                <span className="metric-num">
+                  {props.metrics.callbacksBlocked}
+                </span>
+                <span className="metric-lbl">Blocked</span>
+              </div>
+            </div>
+          )}
+
           <div className="filter-row">
             <button
               type="button"
@@ -169,9 +213,7 @@ export function ParentPanel(props: ParentPanelProps) {
                           {call.callerNameSnapshot}
                         </strong>
                         {renamed && (
-                          <span className="renamed-tag">
-                            now {liveName}
-                          </span>
+                          <span className="renamed-tag">now {liveName}</span>
                         )}
                         <span className="muted-sm"> • {call.callerNumber}</span>
                       </div>
@@ -405,6 +447,66 @@ export function ParentPanel(props: ParentPanelProps) {
             </strong>{" "}
             ({props.overview.callingHours.timezone})
           </div>
+        </div>
+      )}
+
+      {/* TAB 4: V2 Event Ledger */}
+      {tab === "events" && props.mode === "v2" && (
+        <div className="tab-body">
+          <div className="metrics-strip">
+            <div className="metric-box">
+              <span className="metric-num">
+                {props.metrics.missedHistoryOpens}
+              </span>
+              <span className="metric-lbl">History Opens</span>
+            </div>
+            <div className="metric-box">
+              <span className="metric-num">{props.metrics.itemsHeard}</span>
+              <span className="metric-lbl">Items Heard</span>
+            </div>
+            <div className="metric-box">
+              <span className="metric-num">
+                {props.metrics.voicemailsPlayed}
+              </span>
+              <span className="metric-lbl">Messages Played</span>
+            </div>
+            <div className="metric-box">
+              <span className="metric-num">
+                {props.metrics.connectRate === null
+                  ? "—"
+                  : `${Math.round(props.metrics.connectRate * 100)}%`}
+              </span>
+              <span className="metric-lbl">Callback Connect</span>
+            </div>
+          </div>
+
+          {props.events.length === 0 ? (
+            <p className="empty-state">
+              Press the Thimble Missed Calls button on the phone to emit
+              structured V2 events.
+            </p>
+          ) : (
+            <ul className="call-log-list">
+              {props.events.map((ev) => (
+                <li key={ev.id} className="call-log-item event-item">
+                  <div className="call-log-top">
+                    <code className="event-type-code">{ev.eventType}</code>
+                    <span className="muted-sm">
+                      {formatTimeFromIso(
+                        ev.occurredAt,
+                        props.overview.callingHours.timezone,
+                      )}
+                    </span>
+                  </div>
+                  {ev.metadata && (
+                    <div className="muted-sm event-meta">
+                      {JSON.stringify(ev.metadata)}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </section>
