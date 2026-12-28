@@ -1,5 +1,7 @@
 # Tin Thimble
 
+**[Try the Live Interactive Demo →](https://puzzlebuzzer.github.io/tin-thimble/)** | **[View the V1 → V2 Code Diff (`v1.0.0...v2.0.0`) →](https://github.com/puzzlebuzzer/tin-thimble/compare/v1.0.0...v2.0.0)**
+
 > **Unofficial Independent Concept:** Tin Thimble is an independently designed and built portfolio prototype inspired by Tin Can's publicly advertised product philosophy. V1 (`v1.0.0`) models a baseline grounded in advertised capabilities; V2 (`v2.0.0`) proposes one way to evolve that baseline with child-accessible, screen-free missed calls.
 
 Tin Thimble demonstrates three things in one repository:
