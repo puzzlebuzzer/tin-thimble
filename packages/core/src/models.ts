@@ -1,3 +1,8 @@
+/**
+ * Core domain types and data shapes shared across the entire project (V1 + V2).
+ * Defines contacts, permissions, speed dials, calling hours, call records, events,
+ * and the voice-ready PhoneAction union without any database or UI dependencies.
+ */
 export type PermissionStatus = "approved" | "blocked";
 
 export type CallDirection = "inbound" | "outbound";

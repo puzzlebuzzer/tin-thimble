@@ -1,3 +1,7 @@
+/**
+ * Small display-formatting helpers for the web UI: clock times, call durations,
+ * HTML time-input conversions, and human-friendly labels for routing block reasons.
+ */
 export function formatTimeFromIso(iso: string, timezone = "America/Los_Angeles"): string {
   try {
     return new Intl.DateTimeFormat("en-US", {

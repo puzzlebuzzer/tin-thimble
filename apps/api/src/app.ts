@@ -1,3 +1,7 @@
+/**
+ * Fastify HTTP application wiring V1 and V2 REST endpoints for both the Parent App (/api/.../parent/*)
+ * and the Child Handset (/api/.../device/*), guarded by role middleware and backed by TinThimbleService.
+ */
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import {

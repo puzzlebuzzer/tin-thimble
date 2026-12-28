@@ -1,3 +1,7 @@
+/**
+ * SQLite database bootstrap using Node's built-in node:sqlite (DatabaseSync).
+ * Enables foreign keys, runs SQL files in apps/api/migrations/ in order, and seeds demo data if empty.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,15 +86,18 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, seed: SeedDataset): void {
       "INSERT INTO families (id, name, created_at) VALUES (?, ?, ?)",
     ).run(seed.family.id, seed.family.name, seed.family.createdAt);
 
-    db.prepare(
+    const insertDevice = db.prepare(
       "INSERT INTO devices (id, family_id, name, is_active, created_at) VALUES (?, ?, ?, ?, ?)",
-    ).run(
-      seed.device.id,
-      seed.device.familyId,
-      seed.device.name,
-      seed.device.isActive ? 1 : 0,
-      seed.device.createdAt,
     );
+    for (const d of seed.devices) {
+      insertDevice.run(
+        d.id,
+        d.familyId,
+        d.name,
+        d.isActive ? 1 : 0,
+        d.createdAt,
+      );
+    }
 
     const insertContact = db.prepare(`
       INSERT INTO contacts (id, family_id, name, phone_number, relationship, created_at, updated_at)
@@ -131,16 +138,19 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, seed: SeedDataset): void {
       insertSpeedDial.run(sd.deviceId, sd.slot, sd.contactId);
     }
 
-    db.prepare(`
+    const insertCallingHours = db.prepare(`
       INSERT INTO calling_hours_rules (device_id, enabled, start_minute_of_day, end_minute_of_day, timezone)
       VALUES (?, ?, ?, ?, ?)
-    `).run(
-      seed.callingHours.deviceId,
-      seed.callingHours.enabled ? 1 : 0,
-      seed.callingHours.startMinuteOfDay,
-      seed.callingHours.endMinuteOfDay,
-      seed.callingHours.timezone,
-    );
+    `);
+    for (const rule of seed.callingHoursRules) {
+      insertCallingHours.run(
+        rule.deviceId,
+        rule.enabled ? 1 : 0,
+        rule.startMinuteOfDay,
+        rule.endMinuteOfDay,
+        rule.timezone,
+      );
+    }
 
     const insertCall = db.prepare(`
       INSERT INTO call_records (

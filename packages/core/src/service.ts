@@ -1,3 +1,8 @@
+/**
+ * Main application service orchestrating all parent management actions (contacts, permissions,
+ * speed dials, calling hours, logs) and child phone actions (calls, V2 missed calls, live callbacks).
+ * Sits on top of any TinThimbleRepository so apps/web and apps/api run the exact same business rules.
+ */
 import {
   type BlockReason,
   type CallEvent,
@@ -104,6 +109,10 @@ export class TinThimbleService {
     private readonly repo: TinThimbleRepository,
     private readonly nowProvider: () => Date = () => new Date(),
   ) {}
+
+  listFamilyDevices(familyId: string) {
+    return this.repo.listDevicesByFamily(familyId);
+  }
 
   getDeviceOverview(deviceId: string): DeviceOverview {
     const device = this.repo.getDeviceById(deviceId);

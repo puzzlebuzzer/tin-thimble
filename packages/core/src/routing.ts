@@ -1,3 +1,8 @@
+/**
+ * Single authoritative call-routing gate for every inbound, outbound, and callback call.
+ * Pure functions that enforce 911 emergency bypass, device active state, approved contacts,
+ * live permissions, and calling-hours windows using an injectable clock.
+ */
 import {
   type BlockReason,
   type CallDirection,
