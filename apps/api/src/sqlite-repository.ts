@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type BlockReason,
   type CallDirection,
+  type CallEvent,
+  type CallEventType,
   type CallOutcome,
   type CallRecord,
   type CallingHoursRule,
@@ -9,6 +11,7 @@ import {
   type ContactPermission,
   type Device,
   type Family,
+  type MissedCallReview,
   type PermissionStatus,
   type SpeedDialAssignment,
   type SpeedDialSlot,
@@ -76,6 +79,21 @@ interface CallRecordRow {
   duration_seconds: number;
   has_voicemail: number;
   voicemail_text: string | null;
+}
+
+interface CallEventRow {
+  id: string;
+  call_id: string | null;
+  device_id: string;
+  event_type: CallEventType;
+  metadata_json: string | null;
+  occurred_at: string;
+}
+
+interface MissedCallReviewRow {
+  call_id: string;
+  device_id: string;
+  heard_at: string;
 }
 
 function mapContact(row: ContactRow): Contact {
@@ -410,5 +428,91 @@ export class SqliteRepository implements TinThimbleRepository {
 
     const rows = this.db.prepare(sql).all(deviceId) as unknown as CallRecordRow[];
     return rows.map(mapCallRecord);
+  }
+
+  // -------------------------------------------------------------------------
+  // V2 Additive SQLite Persistence
+  // -------------------------------------------------------------------------
+
+  addCallEvent(event: CallEvent): CallEvent {
+    this.db
+      .prepare(
+        `INSERT INTO call_events (id, call_id, device_id, event_type, metadata_json, occurred_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.id,
+        event.callId,
+        event.deviceId,
+        event.eventType,
+        event.metadata ? JSON.stringify(event.metadata) : null,
+        event.occurredAt,
+      );
+    return event;
+  }
+
+  listCallEventsByDevice(deviceId: string): CallEvent[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, call_id, device_id, event_type, metadata_json, occurred_at
+         FROM call_events
+         WHERE device_id = ?
+         ORDER BY occurred_at DESC`,
+      )
+      .all(deviceId) as unknown as CallEventRow[];
+
+    return rows.map((row) => ({
+      id: row.id,
+      callId: row.call_id,
+      deviceId: row.device_id,
+      eventType: row.event_type,
+      metadata: row.metadata_json
+        ? (JSON.parse(row.metadata_json) as Record<string, unknown>)
+        : null,
+      occurredAt: row.occurred_at,
+    }));
+  }
+
+  markMissedCallsHeard(
+    deviceId: string,
+    callIds: string[],
+    heardAt: string,
+  ): MissedCallReview[] {
+    const insertStmt = this.db.prepare(
+      `INSERT INTO missed_call_reviews (call_id, device_id, heard_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (call_id, device_id) DO NOTHING`,
+    );
+
+    this.db.exec("BEGIN");
+    try {
+      for (const callId of callIds) {
+        insertStmt.run(callId, deviceId, heardAt);
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+
+    return this.listMissedCallReviewsByDevice(deviceId).filter((r) =>
+      callIds.includes(r.callId),
+    );
+  }
+
+  listMissedCallReviewsByDevice(deviceId: string): MissedCallReview[] {
+    const rows = this.db
+      .prepare(
+        `SELECT call_id, device_id, heard_at
+         FROM missed_call_reviews
+         WHERE device_id = ?`,
+      )
+      .all(deviceId) as unknown as MissedCallReviewRow[];
+
+    return rows.map((row) => ({
+      callId: row.call_id,
+      deviceId: row.device_id,
+      heardAt: row.heard_at,
+    }));
   }
 }

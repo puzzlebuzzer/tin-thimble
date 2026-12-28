@@ -1,18 +1,27 @@
 import {
   type BlockReason,
+  type CallEvent,
   type CallRecord,
   type CallingHoursRule,
   type Contact,
   type ContactPermission,
   type ContactWithPermission,
+  type DeviceEventMetrics,
   type DeviceOverview,
   DomainError,
+  type MissedCallGroup,
+  type MissedCallReview,
   type PermissionStatus,
   type SpeedDialAssignment,
   type SpeedDialSlot,
   isValidSpeedDialSlot,
   normalizePhoneNumber,
 } from "./models.js";
+import {
+  buildBlockedCallbackPrompt,
+  buildMissedCallGroups,
+  computeEventMetrics,
+} from "./missed-calls.js";
 import type { TinThimbleRepository } from "./repository.js";
 import { evaluateCallRouting } from "./routing.js";
 
@@ -57,6 +66,31 @@ export interface InboundCallResult {
   blockReason: BlockReason | null;
   callerName: string;
   callRecord: CallRecord;
+}
+
+export interface MissedCallsSummary {
+  groups: MissedCallGroup[];
+  totalUnheardCount: number;
+}
+
+export interface RequestCallbackInput {
+  deviceId: string;
+  callId: string;
+  durationSeconds?: number;
+  now?: Date;
+}
+
+export interface CallbackResult {
+  allowed: boolean;
+  blockReason: BlockReason | null;
+  callerName: string;
+  spokenMessage: string;
+  callRecord: CallRecord;
+}
+
+export interface DeviceEventsReport {
+  events: CallEvent[];
+  metrics: DeviceEventMetrics;
 }
 
 let idCounter = 0;
@@ -391,5 +425,212 @@ export class TinThimbleService {
       callerName,
       callRecord: record,
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // V2 Methods — Child-Accessible Missed Calls & Event Ledger
+  // -------------------------------------------------------------------------
+
+  getMissedCallGroups(
+    deviceId: string,
+    options?: { logOpenEvent?: boolean; now?: Date },
+  ): MissedCallsSummary {
+    const device = this.repo.getDeviceById(deviceId);
+    if (!device) {
+      throw new DomainError("NOT_FOUND", `Device '${deviceId}' not found`);
+    }
+
+    const calls = this.repo.listCallRecordsByDevice(deviceId, {
+      missedOnly: true,
+    });
+    const contacts = this.repo.listContactsByFamily(device.familyId);
+    const reviews = this.repo.listMissedCallReviewsByDevice(deviceId);
+
+    const groups = buildMissedCallGroups({ calls, contacts, reviews });
+    const totalUnheardCount = groups.reduce((acc, g) => acc + g.unheardCount, 0);
+
+    if (options?.logOpenEvent) {
+      const now = options.now ?? this.nowProvider();
+      this.repo.addCallEvent({
+        id: nextId("evt"),
+        callId: groups[0]?.latestCallId ?? null,
+        deviceId,
+        eventType: "missed_history_opened",
+        metadata: { groupCount: groups.length, totalUnheardCount },
+        occurredAt: now.toISOString(),
+      });
+    }
+
+    return { groups, totalUnheardCount };
+  }
+
+  markMissedCallsHeard(input: {
+    deviceId: string;
+    callIds: string[];
+    now?: Date;
+  }): MissedCallReview[] {
+    const device = this.repo.getDeviceById(input.deviceId);
+    if (!device) {
+      throw new DomainError("NOT_FOUND", `Device '${input.deviceId}' not found`);
+    }
+    if (!input.callIds.length) {
+      return [];
+    }
+
+    const now = input.now ?? this.nowProvider();
+    const nowIso = now.toISOString();
+
+    const validCallIds = input.callIds.filter((id) => {
+      const rec = this.repo.getCallRecordById(id);
+      return rec && rec.deviceId === input.deviceId;
+    });
+
+    const reviews = this.repo.markMissedCallsHeard(
+      input.deviceId,
+      validCallIds,
+      nowIso,
+    );
+
+    if (validCallIds.length > 0) {
+      this.repo.addCallEvent({
+        id: nextId("evt"),
+        callId: validCallIds[0] ?? null,
+        deviceId: input.deviceId,
+        eventType: "missed_item_heard",
+        metadata: { callIds: validCallIds },
+        occurredAt: nowIso,
+      });
+    }
+
+    return reviews;
+  }
+
+  recordVoicemailPlayed(input: {
+    deviceId: string;
+    callId: string;
+    now?: Date;
+  }): CallEvent {
+    const device = this.repo.getDeviceById(input.deviceId);
+    if (!device) {
+      throw new DomainError("NOT_FOUND", `Device '${input.deviceId}' not found`);
+    }
+    const now = input.now ?? this.nowProvider();
+    return this.repo.addCallEvent({
+      id: nextId("evt"),
+      callId: input.callId,
+      deviceId: input.deviceId,
+      eventType: "voicemail_played",
+      metadata: null,
+      occurredAt: now.toISOString(),
+    });
+  }
+
+  /**
+   * Authoritative V2 callback gate: resolves target from the stored CallRecord
+   * and re-verifies LIVE permissions and calling hours via evaluateCallRouting.
+   */
+  requestCallback(input: RequestCallbackInput): CallbackResult {
+    const device = this.repo.getDeviceById(input.deviceId);
+    if (!device) {
+      throw new DomainError("NOT_FOUND", `Device '${input.deviceId}' not found`);
+    }
+
+    const originalCall = this.repo.getCallRecordById(input.callId);
+    if (!originalCall || originalCall.deviceId !== device.id) {
+      throw new DomainError(
+        "NOT_FOUND",
+        `Missed call '${input.callId}' not found for device '${device.id}'`,
+      );
+    }
+
+    const now = input.now ?? this.nowProvider();
+    const nowIso = now.toISOString();
+
+    // Resolve live contact record (handles renamed contacts & revoked permissions)
+    const contact = originalCall.contactId
+      ? this.repo.getContactById(originalCall.contactId)
+      : this.repo.findContactByPhoneNumber(
+          device.familyId,
+          originalCall.callerNumber,
+        );
+
+    const permission = contact
+      ? this.repo.getPermission(device.id, contact.id)
+      : null;
+    const callingHours = this.repo.getCallingHoursRule(device.id);
+    const callerName = contact?.name ?? originalCall.callerNameSnapshot;
+
+    this.repo.addCallEvent({
+      id: nextId("evt"),
+      callId: originalCall.id,
+      deviceId: device.id,
+      eventType: "callback_requested",
+      metadata: {
+        originalCallId: originalCall.id,
+        contactId: contact?.id ?? null,
+      },
+      occurredAt: nowIso,
+    });
+
+    const decision = evaluateCallRouting({
+      device,
+      direction: "outbound",
+      targetPhoneNumber: contact?.phoneNumber ?? originalCall.callerNumber,
+      contact,
+      permission,
+      callingHours,
+      now,
+    });
+
+    const callbackRecord: CallRecord = {
+      id: nextId("call"),
+      deviceId: device.id,
+      contactId: contact?.id ?? null,
+      callerNumber: contact?.phoneNumber ?? originalCall.callerNumber,
+      callerNameSnapshot: callerName,
+      direction: "outbound",
+      outcome: decision.allowed ? "answered" : "blocked",
+      blockReason: decision.blockReason,
+      startedAt: nowIso,
+      durationSeconds: decision.allowed ? (input.durationSeconds ?? 50) : 0,
+      hasVoicemail: false,
+      voicemailText: null,
+    };
+
+    this.repo.addCallRecord(callbackRecord);
+
+    this.repo.addCallEvent({
+      id: nextId("evt"),
+      callId: callbackRecord.id,
+      deviceId: device.id,
+      eventType: decision.allowed ? "callback_connected" : "callback_blocked",
+      metadata: {
+        originalCallId: originalCall.id,
+        blockReason: decision.blockReason,
+      },
+      occurredAt: nowIso,
+    });
+
+    const spokenMessage = decision.allowed
+      ? `Calling ${callerName} back… Connected!`
+      : buildBlockedCallbackPrompt(callerName, decision.blockReason);
+
+    return {
+      allowed: decision.allowed,
+      blockReason: decision.blockReason,
+      callerName,
+      spokenMessage,
+      callRecord: callbackRecord,
+    };
+  }
+
+  getDeviceEvents(deviceId: string): DeviceEventsReport {
+    const device = this.repo.getDeviceById(deviceId);
+    if (!device) {
+      throw new DomainError("NOT_FOUND", `Device '${deviceId}' not found`);
+    }
+    const events = this.repo.listCallEventsByDevice(deviceId);
+    const metrics = computeEventMetrics(events);
+    return { events, metrics };
   }
 }

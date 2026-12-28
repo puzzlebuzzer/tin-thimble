@@ -1,12 +1,22 @@
 import { useState } from "react";
 import type { ContactWithPermission } from "@tin-thimble/core";
+import type { AppMode } from "./PhonePanel";
 
 export type ClockPreset = "daytime" | "quiet" | "live";
 
+export type GuidedScenarioId =
+  | "grandma_three_times"
+  | "permission_revoked_callback"
+  | "quiet_hours_block"
+  | "renamed_contact"
+  | "meet_rowan";
+
 export interface SimulationBarProps {
+  mode: AppMode;
   clockPreset: ClockPreset;
   simulatedClockLabel: string;
   contacts: ContactWithPermission[];
+  onChangeMode: (mode: AppMode) => void;
   onChangeClockPreset: (preset: ClockPreset) => void;
   onSimulateIncoming: (input: {
     phoneNumber: string;
@@ -14,6 +24,7 @@ export interface SimulationBarProps {
     mode: "ring" | "missed";
     voicemailText: string;
   }) => void;
+  onRunScenario: (scenario: GuidedScenarioId) => void;
   onResetDemo: () => void;
 }
 
@@ -32,6 +43,22 @@ export function SimulationBar(props: SimulationBarProps) {
       <div className="sim-bar-header">
         <div className="sim-title-row">
           <span className="eyebrow">Simulation Controls</span>
+          <div className="mode-switch" role="group" aria-label="V1 or V2 mode">
+            <button
+              type="button"
+              className={`mode-btn ${props.mode === "v1" ? "active" : ""}`}
+              onClick={() => props.onChangeMode("v1")}
+            >
+              V1 Baseline
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${props.mode === "v2" ? "active" : ""}`}
+              onClick={() => props.onChangeMode("v2")}
+            >
+              V2 Missed Calls
+            </button>
+          </div>
           <span className="clock-chip">Clock: {props.simulatedClockLabel}</span>
         </div>
         <div className="sim-header-actions">
@@ -54,83 +81,127 @@ export function SimulationBar(props: SimulationBarProps) {
 
       {open && (
         <div className="sim-controls-grid">
+          {/* 1-Click Guided Demo Scenarios */}
           <div className="sim-group">
-            <div className="section-label">Simulated Time of Day</div>
+            <div className="section-label">1-Click Guided Demo Scenarios</div>
             <div className="pill-row">
               <button
                 type="button"
-                className={`pill-btn ${props.clockPreset === "daytime" ? "active" : ""}`}
-                onClick={() => props.onChangeClockPreset("daytime")}
+                className="scenario-btn"
+                onClick={() => props.onRunScenario("grandma_three_times")}
               >
-                Daytime (3:45 PM)
+                1. Grandma Called 3× (Voicemail)
               </button>
               <button
                 type="button"
-                className={`pill-btn ${props.clockPreset === "quiet" ? "active" : ""}`}
-                onClick={() => props.onChangeClockPreset("quiet")}
+                className="scenario-btn"
+                onClick={() => props.onRunScenario("permission_revoked_callback")}
               >
-                Quiet Hours (10:30 PM)
+                2. Permission Revoked Callback
               </button>
               <button
                 type="button"
-                className={`pill-btn ${props.clockPreset === "live" ? "active" : ""}`}
-                onClick={() => props.onChangeClockPreset("live")}
+                className="scenario-btn"
+                onClick={() => props.onRunScenario("quiet_hours_block")}
               >
-                Real Clock
+                3. Quiet Hours Block
+              </button>
+              <button
+                type="button"
+                className="scenario-btn"
+                onClick={() => props.onRunScenario("renamed_contact")}
+              >
+                4. Renamed Contact Continuity
+              </button>
+              <button
+                type="button"
+                className="scenario-btn accent"
+                onClick={() => props.onRunScenario("meet_rowan")}
+              >
+                5. Speed Dial 4: Meet Rowan
               </button>
             </div>
           </div>
 
-          <div className="sim-group sim-incoming">
-            <div className="section-label">Simulate Incoming Call</div>
-            <div className="incoming-form">
-              <select
-                value={selectedCaller}
-                onChange={(e) => setSelectedCaller(e.target.value)}
-                aria-label="Simulated caller"
-              >
-                {props.contacts.map(({ contact, permission }) => (
-                  <option key={contact.id} value={contact.phoneNumber}>
-                    {contact.name} ({permission?.status ?? "unapproved"})
-                  </option>
-                ))}
-                <option value="555-0199">Unknown Caller (555-0199)</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Optional voicemail note..."
-                value={voicemailText}
-                onChange={(e) => setVoicemailText(e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={() =>
-                  props.onSimulateIncoming({
-                    phoneNumber: selectedCaller,
-                    callerName: resolveCallerName(selectedCaller),
-                    mode: "ring",
-                    voicemailText,
-                  })
-                }
-              >
-                Ring Phone
-              </button>
-              <button
-                type="button"
-                className="btn-primary-sm"
-                onClick={() => {
-                  props.onSimulateIncoming({
-                    phoneNumber: selectedCaller,
-                    callerName: resolveCallerName(selectedCaller),
-                    mode: "missed",
-                    voicemailText,
-                  });
-                  setVoicemailText("");
-                }}
-              >
-                Log Missed Call
-              </button>
+          <div className="sim-row-two">
+            <div className="sim-group">
+              <div className="section-label">Simulated Time of Day</div>
+              <div className="pill-row">
+                <button
+                  type="button"
+                  className={`pill-btn ${props.clockPreset === "daytime" ? "active" : ""}`}
+                  onClick={() => props.onChangeClockPreset("daytime")}
+                >
+                  Daytime (3:45 PM)
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${props.clockPreset === "quiet" ? "active" : ""}`}
+                  onClick={() => props.onChangeClockPreset("quiet")}
+                >
+                  Quiet Hours (10:30 PM)
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${props.clockPreset === "live" ? "active" : ""}`}
+                  onClick={() => props.onChangeClockPreset("live")}
+                >
+                  Real Clock
+                </button>
+              </div>
+            </div>
+
+            <div className="sim-group sim-incoming">
+              <div className="section-label">Simulate Incoming Call</div>
+              <div className="incoming-form">
+                <select
+                  value={selectedCaller}
+                  onChange={(e) => setSelectedCaller(e.target.value)}
+                  aria-label="Simulated caller"
+                >
+                  {props.contacts.map(({ contact, permission }) => (
+                    <option key={contact.id} value={contact.phoneNumber}>
+                      {contact.name} ({permission?.status ?? "unapproved"})
+                    </option>
+                  ))}
+                  <option value="555-0199">Unknown Caller (555-0199)</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Optional voicemail note..."
+                  value={voicemailText}
+                  onChange={(e) => setVoicemailText(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary-sm"
+                  onClick={() =>
+                    props.onSimulateIncoming({
+                      phoneNumber: selectedCaller,
+                      callerName: resolveCallerName(selectedCaller),
+                      mode: "ring",
+                      voicemailText,
+                    })
+                  }
+                >
+                  Ring Phone
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary-sm"
+                  onClick={() => {
+                    props.onSimulateIncoming({
+                      phoneNumber: selectedCaller,
+                      callerName: resolveCallerName(selectedCaller),
+                      mode: "missed",
+                      voicemailText,
+                    });
+                    setVoicemailText("");
+                  }}
+                >
+                  Log Missed Call
+                </button>
+              </div>
             </div>
           </div>
         </div>

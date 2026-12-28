@@ -88,6 +88,64 @@ export interface DeviceOverview {
   callingHours: CallingHoursRule;
 }
 
+// ---------------------------------------------------------------------------
+// V2 Domain Models (Additive — Zero Breaking Changes to V1)
+// ---------------------------------------------------------------------------
+
+export type CallEventType =
+  | "missed_history_opened"
+  | "missed_item_heard"
+  | "voicemail_played"
+  | "callback_requested"
+  | "callback_connected"
+  | "callback_blocked";
+
+export interface CallEvent {
+  id: string;
+  callId: string | null;
+  deviceId: string;
+  eventType: CallEventType;
+  metadata: Record<string, unknown> | null;
+  occurredAt: string;
+}
+
+export interface MissedCallReview {
+  callId: string;
+  deviceId: string;
+  heardAt: string;
+}
+
+export interface MissedCallGroup {
+  groupKey: string;
+  contactId: string | null;
+  callerName: string;
+  callCount: number;
+  latestCallId: string;
+  latestCalledAt: string;
+  unheardCount: number;
+  hasVoicemail: boolean;
+  latestVoicemailText: string | null;
+  callIds: string[];
+}
+
+export interface DeviceEventMetrics {
+  missedHistoryOpens: number;
+  itemsHeard: number;
+  voicemailsPlayed: number;
+  callbackAttempts: number;
+  callbacksConnected: number;
+  callbacksBlocked: number;
+  connectRate: number | null;
+}
+
+export type PhoneAction =
+  | { type: "OPEN_MISSED_CALLS" }
+  | { type: "CALL_BACK_CURRENT" }
+  | { type: "NEXT_CALLER" }
+  | { type: "REPEAT_CURRENT" }
+  | { type: "PLAY_VOICEMAIL_NOTE" }
+  | { type: "HANG_UP" };
+
 export class DomainError extends Error {
   readonly code: "NOT_FOUND" | "VALIDATION_ERROR";
 
