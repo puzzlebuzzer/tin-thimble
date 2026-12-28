@@ -1,5 +1,10 @@
+/**
+ * Collapsible demo control bar above the side-by-side simulations.
+ * Provides the V1/V2 mode switch, 5 one-click guided scenarios, simulated time-of-day toggles,
+ * manual incoming call triggers, and a demo data reset button.
+ */
 import { useState } from "react";
-import type { ContactWithPermission } from "@tin-thimble/core";
+import type { ContactWithPermission, Device } from "@tin-thimble/core";
 import type { AppMode } from "./PhonePanel";
 
 export type ClockPreset = "daytime" | "quiet" | "live";
@@ -9,14 +14,18 @@ export type GuidedScenarioId =
   | "permission_revoked_callback"
   | "quiet_hours_block"
   | "renamed_contact"
-  | "meet_rowan";
+  | "meet_rowan"
+  | "sibling_permissions";
 
 export interface SimulationBarProps {
   mode: AppMode;
   clockPreset: ClockPreset;
   simulatedClockLabel: string;
+  devices: Device[];
+  activeDeviceId: string;
   contacts: ContactWithPermission[];
   onChangeMode: (mode: AppMode) => void;
+  onChangeDevice: (deviceId: string) => void;
   onChangeClockPreset: (preset: ClockPreset) => void;
   onSimulateIncoming: (input: {
     phoneNumber: string;
@@ -58,6 +67,18 @@ export function SimulationBar(props: SimulationBarProps) {
             >
               V2 Missed Calls
             </button>
+          </div>
+          <div className="mode-switch" role="group" aria-label="Active sibling phone">
+            {props.devices.map((dev) => (
+              <button
+                key={dev.id}
+                type="button"
+                className={`mode-btn ${props.activeDeviceId === dev.id ? "active sibling-active" : ""}`}
+                onClick={() => props.onChangeDevice(dev.id)}
+              >
+                {dev.name.replace(" Tin Thimble", "").replace(" Thimble", "")}
+              </button>
+            ))}
           </div>
           <span className="clock-chip">Clock: {props.simulatedClockLabel}</span>
         </div>
@@ -115,10 +136,17 @@ export function SimulationBar(props: SimulationBarProps) {
               </button>
               <button
                 type="button"
+                className="scenario-btn"
+                onClick={() => props.onRunScenario("sibling_permissions")}
+              >
+                5. Sibling Per-Device Rules
+              </button>
+              <button
+                type="button"
                 className="scenario-btn accent"
                 onClick={() => props.onRunScenario("meet_rowan")}
               >
-                5. Speed Dial 4: Meet Rowan
+                6. Speed Dial 4: Meet Rowan
               </button>
             </div>
           </div>

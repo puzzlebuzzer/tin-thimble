@@ -1,3 +1,8 @@
+/**
+ * V2 child-facing missed-call read model, spoken prompt builder, and audio menu reducer.
+ * Groups repeated missed calls by caller, resolves live contact names, turns PhoneAction
+ * inputs (keypad or future voice) into calm spoken prompts, and computes event metrics.
+ */
 import {
   type BlockReason,
   type CallEvent,

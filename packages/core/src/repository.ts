@@ -1,3 +1,8 @@
+/**
+ * Defines the TinThimbleRepository storage interface for reading and saving domain data
+ * without coupling business logic to a specific database.
+ * Also provides InMemoryRepository, the RAM-backed implementation used by the browser demo and unit tests.
+ */
 import {
   type CallEvent,
   type CallRecord,
@@ -16,6 +21,7 @@ import { createSeedDataset, type SeedDataset } from "./seed.js";
 export interface TinThimbleRepository {
   getFamilyById(familyId: string): Family | null;
   getDeviceById(deviceId: string): Device | null;
+  listDevicesByFamily(familyId: string): Device[];
   listContactsByFamily(familyId: string): Contact[];
   getContactById(contactId: string): Contact | null;
   findContactByPhoneNumber(familyId: string, phoneNumber: string): Contact | null;
@@ -71,7 +77,9 @@ export class InMemoryRepository implements TinThimbleRepository {
 
   loadSeed(seed: SeedDataset): void {
     this.families.set(seed.family.id, { ...seed.family });
-    this.devices.set(seed.device.id, { ...seed.device });
+    for (const d of seed.devices) {
+      this.devices.set(d.id, { ...d });
+    }
     for (const c of seed.contacts) {
       this.contacts.set(c.id, { ...c });
     }
@@ -81,7 +89,9 @@ export class InMemoryRepository implements TinThimbleRepository {
     for (const sd of seed.speedDials) {
       this.speedDials.set(this.slotKey(sd.deviceId, sd.slot), { ...sd });
     }
-    this.callingHours.set(seed.callingHours.deviceId, { ...seed.callingHours });
+    for (const rule of seed.callingHoursRules) {
+      this.callingHours.set(rule.deviceId, { ...rule });
+    }
     this.callRecords = seed.callRecords.map((r) => ({ ...r }));
   }
 
@@ -101,6 +111,12 @@ export class InMemoryRepository implements TinThimbleRepository {
   getDeviceById(deviceId: string): Device | null {
     const d = this.devices.get(deviceId);
     return d ? { ...d } : null;
+  }
+
+  listDevicesByFamily(familyId: string): Device[] {
+    return Array.from(this.devices.values())
+      .filter((d) => d.familyId === familyId)
+      .map((d) => ({ ...d }));
   }
 
   listContactsByFamily(familyId: string): Contact[] {

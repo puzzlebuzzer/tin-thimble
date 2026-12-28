@@ -1,8 +1,14 @@
+/**
+ * Parent Companion smartphone app simulation (framed in a mobile bezel with bottom navigation).
+ * Lets reviewers inspect call logs and V2 events, approve/revoke or rename contacts, assign speed dials,
+ * and configure calling hours — forwarding all updates up to App.tsx.
+ */
 import { useState } from "react";
 import {
   type CallEvent,
   type CallRecord,
   type CallingHoursRule,
+  type Device,
   type DeviceEventMetrics,
   type DeviceOverview,
   type PermissionStatus,
@@ -21,11 +27,15 @@ import type { AppMode } from "./PhonePanel";
 
 export interface ParentPanelProps {
   mode: AppMode;
+  devices: Device[];
+  activeDeviceId: string;
   overview: DeviceOverview;
   calls: CallRecord[];
   events: CallEvent[];
   metrics: DeviceEventMetrics;
   simulatedNow: Date;
+  simulatedClockLabel: string;
+  onChangeDevice: (deviceId: string) => void;
   onAddContact: (input: {
     name: string;
     phoneNumber: string;
@@ -40,9 +50,17 @@ export interface ParentPanelProps {
 
 type ParentTab = "calls" | "contacts" | "hours" | "events";
 
+const SLOT_DOT_CLASS: Record<SpeedDialSlot, string> = {
+  1: "sd-pill-1",
+  2: "sd-pill-2",
+  3: "sd-pill-3",
+  4: "sd-pill-4",
+};
+
 export function ParentPanel(props: ParentPanelProps) {
   const [tab, setTab] = useState<ParentTab>("calls");
   const [missedOnly, setMissedOnly] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
 
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -50,6 +68,9 @@ export function ParentPanel(props: ParentPanelProps) {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
+
+  const activeTab: ParentTab =
+    props.mode === "v1" && tab === "events" ? "calls" : tab;
 
   const contactNameById = new Map(
     props.overview.contacts.map((c) => [c.contact.id, c.contact.name]),
@@ -80,435 +101,524 @@ export function ParentPanel(props: ParentPanelProps) {
     setNewName("");
     setNewPhone("");
     setNewRel("");
+    setShowAddForm(false);
   }
 
   return (
-    <section className="card parent-shell" aria-label="Parent Companion App">
-      <div className="parent-header">
+    <section
+      className="device-stage parent-stage"
+      aria-label="Parent Companion Smartphone App Simulation"
+    >
+      <div className="stage-label-row">
         <div>
-          <span className="eyebrow">Parent Companion App</span>
-          <h2>{props.overview.family.name}</h2>
-          <p className="muted-sm">
-            Managing <strong>{props.overview.device.name}</strong>
-          </p>
+          <span className="eyebrow">Parent Experience • Mobile Companion App</span>
+          <h2 className="stage-title">Parent Smartphone</h2>
         </div>
-        <div
-          className={`hours-pill ${currentlyAllowed ? "open" : "quiet"}`}
-          title="Evaluated against the current simulated clock"
-        >
-          {currentlyAllowed ? "Calling Hours Open" : "Quiet Hours Active"}
-        </div>
+        <span className={`hours-pill ${currentlyAllowed ? "open" : "quiet"}`}>
+          {currentlyAllowed ? "Calling Open" : "Quiet Hours"}
+        </span>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "calls"}
-          className={`tab-btn ${tab === "calls" ? "active" : ""}`}
-          onClick={() => setTab("calls")}
-        >
-          Call Logs ({props.calls.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "contacts"}
-          className={`tab-btn ${tab === "contacts" ? "active" : ""}`}
-          onClick={() => setTab("contacts")}
-        >
-          Contacts & Permissions ({props.overview.contacts.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "hours"}
-          className={`tab-btn ${tab === "hours" ? "active" : ""}`}
-          onClick={() => setTab("hours")}
-        >
-          Calling Hours
-        </button>
-        {props.mode === "v2" && (
+      {/* Realistic Smartphone Frame */}
+      <div className="smartphone-bezel">
+        {/* Hardware speaker/camera pill */}
+        <div className="phone-status-bar">
+          <span className="status-time">{props.simulatedClockLabel}</span>
+          <span className="dynamic-island" aria-hidden="true" />
+          <span className="status-icons" aria-hidden="true">
+            5G • 94%
+          </span>
+        </div>
+
+        {/* Mobile App Top Bar */}
+        <div className="mobile-app-header">
+          <div>
+            <div className="mobile-app-brand">Tin Thimble Parent</div>
+            <div className="mobile-app-sub">{props.overview.family.name}</div>
+          </div>
+          <span className="mobile-device-badge">
+            <span className="online-dot" /> Online
+          </span>
+        </div>
+
+        {/* Multi-device Family Selector inside Parent App */}
+        <div className="mobile-device-switcher" role="group" aria-label="Select family phone">
+          {props.devices.map((dev) => (
+            <button
+              key={dev.id}
+              type="button"
+              className={props.activeDeviceId === dev.id ? "active" : ""}
+              onClick={() => props.onChangeDevice(dev.id)}
+            >
+              {dev.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Scrollable Mobile Viewport */}
+        <div className="mobile-viewport">
+          {/* TAB 1: Call Logs */}
+          {activeTab === "calls" && (
+            <div className="mobile-pane">
+              {props.mode === "v2" && (
+                <div className="mobile-metrics-row">
+                  <div className="mini-metric">
+                    <strong>{props.metrics.missedHistoryOpens}</strong>
+                    <span>Opens</span>
+                  </div>
+                  <div className="mini-metric">
+                    <strong>{props.metrics.callbackAttempts}</strong>
+                    <span>Callbacks</span>
+                  </div>
+                  <div className="mini-metric">
+                    <strong>{props.metrics.callbacksConnected}</strong>
+                    <span>Connected</span>
+                  </div>
+                  <div className="mini-metric">
+                    <strong>{props.metrics.callbacksBlocked}</strong>
+                    <span>Blocked</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={!missedOnly ? "active" : ""}
+                  onClick={() => setMissedOnly(false)}
+                >
+                  All ({props.calls.length})
+                </button>
+                <button
+                  type="button"
+                  className={missedOnly ? "active" : ""}
+                  onClick={() => setMissedOnly(true)}
+                >
+                  Missed ({missedCount})
+                </button>
+              </div>
+
+              {visibleCalls.length === 0 ? (
+                <p className="empty-state">No calls in this view yet.</p>
+              ) : (
+                <ul className="mobile-list">
+                  {visibleCalls.map((call) => {
+                    const liveName = call.contactId
+                      ? contactNameById.get(call.contactId)
+                      : null;
+                    const renamed =
+                      liveName && liveName !== call.callerNameSnapshot;
+
+                    return (
+                      <li key={call.id} className="mobile-card">
+                        <div className="call-log-top">
+                          <div className="mobile-caller-line">
+                            <span
+                              className={`dir-icon ${call.direction}`}
+                              title={call.direction}
+                            >
+                              {call.direction === "inbound" ? "↙" : "↗"}
+                            </span>
+                            <div>
+                              <strong className="call-caller">
+                                {call.callerNameSnapshot}
+                              </strong>
+                              {renamed && (
+                                <span className="renamed-tag">now {liveName}</span>
+                              )}
+                              <div className="mobile-submeta">
+                                {formatTimeFromIso(
+                                  call.startedAt,
+                                  props.overview.callingHours.timezone,
+                                )}{" "}
+                                • {call.callerNumber}
+                                {call.durationSeconds > 0
+                                  ? ` • ${formatDuration(call.durationSeconds)}`
+                                  : ""}
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`status-chip ${call.outcome}`}>
+                            {call.outcome}
+                          </span>
+                        </div>
+
+                        {call.blockReason && (
+                          <div className="mobile-block-note">
+                            Blocked: {humanizeBlockReason(call.blockReason)}
+                          </div>
+                        )}
+
+                        {call.hasVoicemail && (
+                          <div className="voicemail-box">
+                            <span className="voicemail-badge">Voicemail</span>
+                            <span>
+                              {call.voicemailText ?? "Left a voice message."}
+                            </span>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: Contacts & Permissions */}
+          {activeTab === "contacts" && (
+            <div className="mobile-pane">
+              <div className="mobile-section-bar">
+                <span className="section-label">Approved Directory</span>
+                <button
+                  type="button"
+                  className="btn-primary-sm"
+                  onClick={() => setShowAddForm((v) => !v)}
+                >
+                  {showAddForm ? "Cancel" : "+ New Contact"}
+                </button>
+              </div>
+
+              {showAddForm && (
+                <form className="mobile-add-form" onSubmit={handleAddContactSubmit}>
+                  <input
+                    type="text"
+                    placeholder="Name (e.g., Aunt Maya)"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone (e.g., 555-0144)"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Relationship (optional)"
+                    value={newRel}
+                    onChange={(e) => setNewRel(e.target.value)}
+                  />
+                  <button type="submit" className="btn-primary-sm">
+                    Save & Approve
+                  </button>
+                </form>
+              )}
+
+              <ul className="mobile-list">
+                {props.overview.contacts.map(
+                  ({ contact, permission, speedDialSlot }) => {
+                    const isApproved = permission?.status === "approved";
+                    const isEditing = editingId === contact.id;
+
+                    return (
+                      <li key={contact.id} className="mobile-card">
+                        <div className="mobile-contact-top">
+                          <div className="mobile-contact-info">
+                            {isEditing ? (
+                              <div className="rename-inline">
+                                <input
+                                  type="text"
+                                  value={editingName}
+                                  onChange={(e) => setEditingName(e.target.value)}
+                                  aria-label="New contact name"
+                                />
+                                <button
+                                  type="button"
+                                  className="btn-primary-sm"
+                                  onClick={() => {
+                                    if (editingName.trim()) {
+                                      props.onRenameContact(
+                                        contact.id,
+                                        editingName.trim(),
+                                      );
+                                    }
+                                    setEditingId(null);
+                                  }}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="contact-name-row">
+                                {speedDialSlot && (
+                                  <span
+                                    className={`mini-slot-dot ${SLOT_DOT_CLASS[speedDialSlot]}`}
+                                    title={`Speed Dial ${speedDialSlot}`}
+                                  />
+                                )}
+                                <strong>{contact.name}</strong>
+                                <button
+                                  type="button"
+                                  className="link-btn"
+                                  onClick={() => {
+                                    setEditingId(contact.id);
+                                    setEditingName(contact.name);
+                                  }}
+                                >
+                                  Rename
+                                </button>
+                              </div>
+                            )}
+                            <div className="mobile-submeta">
+                              {contact.phoneNumber}
+                              {contact.relationship
+                                ? ` • ${contact.relationship}`
+                                : ""}
+                            </div>
+                          </div>
+
+                          {/* Native-style iOS Switch for instant Approve / Revoke */}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isApproved}
+                            aria-label={`Toggle approval for ${contact.name}`}
+                            className={`ios-switch ${isApproved ? "on" : "off"}`}
+                            onClick={() =>
+                              props.onSetPermission(
+                                contact.id,
+                                isApproved ? "blocked" : "approved",
+                              )
+                            }
+                          >
+                            <span className="ios-switch-thumb" />
+                          </button>
+                        </div>
+
+                        <div className="mobile-contact-bottom">
+                          <span
+                            className={`perm-status-text ${
+                              isApproved ? "approved" : "blocked"
+                            }`}
+                          >
+                            {isApproved
+                              ? "Approved to call in & out"
+                              : "Paused — calls blocked immediately"}
+                          </span>
+
+                          <select
+                            className="mobile-slot-select"
+                            aria-label={`Speed dial slot for ${contact.name}`}
+                            value={speedDialSlot ?? ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (!val) {
+                                if (speedDialSlot) {
+                                  props.onSetSpeedDial(speedDialSlot, null);
+                                }
+                              } else {
+                                props.onSetSpeedDial(
+                                  Number(val) as SpeedDialSlot,
+                                  contact.id,
+                                );
+                              }
+                            }}
+                          >
+                            <option value="">No Speed Dial</option>
+                            <option value="1">Button 1 (Terracotta)</option>
+                            <option value="2">Button 2 (Sage)</option>
+                            <option value="3">Button 3 (Ochre)</option>
+                            <option value="4">Button 4 (Slate)</option>
+                          </select>
+                        </div>
+                      </li>
+                    );
+                  },
+                )}
+              </ul>
+            </div>
+          )}
+
+          {/* TAB 3: Calling Hours */}
+          {activeTab === "hours" && (
+            <div className="mobile-pane">
+              <div className="mobile-card">
+                <div className="mobile-contact-top">
+                  <div>
+                    <strong>Enforce Calling Hours</strong>
+                    <div className="mobile-submeta">
+                      Blocks non-emergency calls outside window (911 always works)
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={props.overview.callingHours.enabled}
+                    className={`ios-switch ${
+                      props.overview.callingHours.enabled ? "on" : "off"
+                    }`}
+                    onClick={() =>
+                      props.onUpdateCallingHours({
+                        ...props.overview.callingHours,
+                        enabled: !props.overview.callingHours.enabled,
+                      })
+                    }
+                  >
+                    <span className="ios-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mobile-card hours-card">
+                <div className="hours-inputs">
+                  <label>
+                    <span>Opens At</span>
+                    <input
+                      type="time"
+                      value={minutesToTimeInput(
+                        props.overview.callingHours.startMinuteOfDay,
+                      )}
+                      onChange={(e) =>
+                        props.onUpdateCallingHours({
+                          ...props.overview.callingHours,
+                          startMinuteOfDay: timeInputToMinutes(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>Quiet Hours Start</span>
+                    <input
+                      type="time"
+                      value={minutesToTimeInput(
+                        props.overview.callingHours.endMinuteOfDay,
+                      )}
+                      onChange={(e) =>
+                        props.onUpdateCallingHours({
+                          ...props.overview.callingHours,
+                          endMinuteOfDay: timeInputToMinutes(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="hours-summary">
+                  Allowed window:{" "}
+                  <strong>
+                    {formatMinutesLabel(
+                      props.overview.callingHours.startMinuteOfDay,
+                    )}{" "}
+                    –{" "}
+                    {formatMinutesLabel(
+                      props.overview.callingHours.endMinuteOfDay,
+                    )}
+                  </strong>
+                  <div className="mobile-submeta">
+                    Timezone: {props.overview.callingHours.timezone}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: V2 Events */}
+          {activeTab === "events" && props.mode === "v2" && (
+            <div className="mobile-pane">
+              <div className="mobile-metrics-row">
+                <div className="mini-metric">
+                  <strong>{props.metrics.missedHistoryOpens}</strong>
+                  <span>Opens</span>
+                </div>
+                <div className="mini-metric">
+                  <strong>{props.metrics.itemsHeard}</strong>
+                  <span>Heard</span>
+                </div>
+                <div className="mini-metric">
+                  <strong>{props.metrics.voicemailsPlayed}</strong>
+                  <span>Msgs</span>
+                </div>
+                <div className="mini-metric">
+                  <strong>
+                    {props.metrics.connectRate === null
+                      ? "—"
+                      : `${Math.round(props.metrics.connectRate * 100)}%`}
+                  </strong>
+                  <span>Connect</span>
+                </div>
+              </div>
+
+              {props.events.length === 0 ? (
+                <p className="empty-state">
+                  Press the Thimble button on the handset to emit live V2 events.
+                </p>
+              ) : (
+                <ul className="mobile-list">
+                  {props.events.map((ev) => (
+                    <li key={ev.id} className="mobile-card">
+                      <div className="call-log-top">
+                        <code className="event-type-code">{ev.eventType}</code>
+                        <span className="mobile-submeta">
+                          {formatTimeFromIso(
+                            ev.occurredAt,
+                            props.overview.callingHours.timezone,
+                          )}
+                        </span>
+                      </div>
+                      {ev.metadata && (
+                        <div className="event-meta">
+                          {JSON.stringify(ev.metadata)}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Pinned Mobile Bottom Navigation Bar */}
+        <nav className="mobile-bottom-nav" aria-label="Parent app navigation">
           <button
             type="button"
-            role="tab"
-            aria-selected={tab === "events"}
-            className={`tab-btn ${tab === "events" ? "active" : ""}`}
-            onClick={() => setTab("events")}
+            className={`nav-item ${activeTab === "calls" ? "active" : ""}`}
+            onClick={() => setTab("calls")}
           >
-            V2 Events ({props.events.length})
-          </button>
-        )}
-      </div>
-
-      {/* TAB 1: Call Logs */}
-      {tab === "calls" && (
-        <div className="tab-body">
-          {props.mode === "v2" && (
-            <div className="metrics-strip">
-              <div className="metric-box">
-                <span className="metric-num">
-                  {props.metrics.missedHistoryOpens}
-                </span>
-                <span className="metric-lbl">History Opens</span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-num">
-                  {props.metrics.callbackAttempts}
-                </span>
-                <span className="metric-lbl">Callbacks Tried</span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-num">
-                  {props.metrics.callbacksConnected}
-                </span>
-                <span className="metric-lbl">Connected</span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-num">
-                  {props.metrics.callbacksBlocked}
-                </span>
-                <span className="metric-lbl">Blocked</span>
-              </div>
-            </div>
-          )}
-
-          <div className="filter-row">
-            <button
-              type="button"
-              className={`pill-btn ${!missedOnly ? "active" : ""}`}
-              onClick={() => setMissedOnly(false)}
-            >
-              All Calls ({props.calls.length})
-            </button>
-            <button
-              type="button"
-              className={`pill-btn ${missedOnly ? "active" : ""}`}
-              onClick={() => setMissedOnly(true)}
-            >
-              Missed Only ({missedCount})
-            </button>
-          </div>
-
-          {visibleCalls.length === 0 ? (
-            <p className="empty-state">No calls match this filter yet.</p>
-          ) : (
-            <ul className="call-log-list">
-              {visibleCalls.map((call) => {
-                const liveName = call.contactId
-                  ? contactNameById.get(call.contactId)
-                  : null;
-                const renamed =
-                  liveName && liveName !== call.callerNameSnapshot;
-
-                return (
-                  <li key={call.id} className="call-log-item">
-                    <div className="call-log-top">
-                      <div>
-                        <span className="call-direction">
-                          {call.direction === "inbound" ? "↙ Inbound" : "↗ Outbound"}
-                        </span>
-                        <strong className="call-caller">
-                          {call.callerNameSnapshot}
-                        </strong>
-                        {renamed && (
-                          <span className="renamed-tag">now {liveName}</span>
-                        )}
-                        <span className="muted-sm"> • {call.callerNumber}</span>
-                      </div>
-                      <span className={`status-chip ${call.outcome}`}>
-                        {call.outcome}
-                      </span>
-                    </div>
-
-                    <div className="call-log-meta">
-                      <span>
-                        {formatTimeFromIso(
-                          call.startedAt,
-                          props.overview.callingHours.timezone,
-                        )}
-                      </span>
-                      <span>Duration: {formatDuration(call.durationSeconds)}</span>
-                      {call.blockReason && (
-                        <span className="block-reason-text">
-                          Reason: {humanizeBlockReason(call.blockReason)}
-                        </span>
-                      )}
-                    </div>
-
-                    {call.hasVoicemail && (
-                      <div className="voicemail-box">
-                        <span className="voicemail-badge">Voicemail Note</span>
-                        <span>
-                          {call.voicemailText ?? "Left a short voice message."}
-                        </span>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: Contacts & Permissions */}
-      {tab === "contacts" && (
-        <div className="tab-body">
-          <form className="add-contact-form" onSubmit={handleAddContactSubmit}>
-            <input
-              type="text"
-              placeholder="Contact name (e.g., Aunt Maya)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              placeholder="Phone (e.g., 555-0144)"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              placeholder="Relation (optional)"
-              value={newRel}
-              onChange={(e) => setNewRel(e.target.value)}
-            />
-            <button type="submit" className="btn-primary-sm">
-              Add Approved
-            </button>
-          </form>
-
-          <ul className="contact-list">
-            {props.overview.contacts.map(({ contact, permission, speedDialSlot }) => {
-              const isApproved = permission?.status === "approved";
-              const isEditing = editingId === contact.id;
-
-              return (
-                <li key={contact.id} className="contact-item">
-                  <div className="contact-main">
-                    {isEditing ? (
-                      <div className="rename-inline">
-                        <input
-                          type="text"
-                          value={editingName}
-                          onChange={(e) => setEditingName(e.target.value)}
-                          aria-label="New contact name"
-                        />
-                        <button
-                          type="button"
-                          className="btn-primary-sm"
-                          onClick={() => {
-                            if (editingName.trim()) {
-                              props.onRenameContact(contact.id, editingName.trim());
-                            }
-                            setEditingId(null);
-                          }}
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-ghost-sm"
-                          onClick={() => setEditingId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="contact-name-row">
-                        <strong>{contact.name}</strong>
-                        {contact.relationship && (
-                          <span className="muted-sm">({contact.relationship})</span>
-                        )}
-                        <button
-                          type="button"
-                          className="link-btn"
-                          onClick={() => {
-                            setEditingId(contact.id);
-                            setEditingName(contact.name);
-                          }}
-                        >
-                          Rename
-                        </button>
-                      </div>
-                    )}
-                    <div className="muted-sm">{contact.phoneNumber}</div>
-                  </div>
-
-                  <div className="contact-controls">
-                    <label className="slot-select-label">
-                      <span>Speed Dial</span>
-                      <select
-                        value={speedDialSlot ?? ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (!val) {
-                            if (speedDialSlot) {
-                              props.onSetSpeedDial(speedDialSlot, null);
-                            }
-                          } else {
-                            props.onSetSpeedDial(
-                              Number(val) as SpeedDialSlot,
-                              contact.id,
-                            );
-                          }
-                        }}
-                      >
-                        <option value="">None</option>
-                        <option value="1">Slot 1</option>
-                        <option value="2">Slot 2</option>
-                        <option value="3">Slot 3</option>
-                        <option value="4">Slot 4</option>
-                      </select>
-                    </label>
-
-                    <button
-                      type="button"
-                      className={`perm-toggle ${isApproved ? "approved" : "blocked"}`}
-                      onClick={() =>
-                        props.onSetPermission(
-                          contact.id,
-                          isApproved ? "blocked" : "approved",
-                        )
-                      }
-                    >
-                      {isApproved ? "Approved" : "Revoked"}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {/* TAB 3: Calling Hours */}
-      {tab === "hours" && (
-        <div className="tab-body hours-panel">
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={props.overview.callingHours.enabled}
-              onChange={(e) =>
-                props.onUpdateCallingHours({
-                  ...props.overview.callingHours,
-                  enabled: e.target.checked,
-                })
-              }
-            />
-            <span>
-              <strong>Enforce Calling Hours</strong> — calls outside this window
-              are automatically blocked (except 911).
+            <span className="nav-icon" aria-hidden="true">
+              ☎
             </span>
-          </label>
-
-          <div className="hours-inputs">
-            <label>
-              <span>Start Time</span>
-              <input
-                type="time"
-                value={minutesToTimeInput(
-                  props.overview.callingHours.startMinuteOfDay,
-                )}
-                onChange={(e) =>
-                  props.onUpdateCallingHours({
-                    ...props.overview.callingHours,
-                    startMinuteOfDay: timeInputToMinutes(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label>
-              <span>End Time</span>
-              <input
-                type="time"
-                value={minutesToTimeInput(
-                  props.overview.callingHours.endMinuteOfDay,
-                )}
-                onChange={(e) =>
-                  props.onUpdateCallingHours({
-                    ...props.overview.callingHours,
-                    endMinuteOfDay: timeInputToMinutes(e.target.value),
-                  })
-                }
-              />
-            </label>
-          </div>
-
-          <div className="hours-summary">
-            Active window:{" "}
-            <strong>
-              {formatMinutesLabel(props.overview.callingHours.startMinuteOfDay)} –{" "}
-              {formatMinutesLabel(props.overview.callingHours.endMinuteOfDay)}
-            </strong>{" "}
-            ({props.overview.callingHours.timezone})
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: V2 Event Ledger */}
-      {tab === "events" && props.mode === "v2" && (
-        <div className="tab-body">
-          <div className="metrics-strip">
-            <div className="metric-box">
-              <span className="metric-num">
-                {props.metrics.missedHistoryOpens}
+            <span>Calls</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeTab === "contacts" ? "active" : ""}`}
+            onClick={() => setTab("contacts")}
+          >
+            <span className="nav-icon" aria-hidden="true">
+              ☺
+            </span>
+            <span>Contacts</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeTab === "hours" ? "active" : ""}`}
+            onClick={() => setTab("hours")}
+          >
+            <span className="nav-icon" aria-hidden="true">
+              ◷
+            </span>
+            <span>Hours</span>
+          </button>
+          {props.mode === "v2" && (
+            <button
+              type="button"
+              className={`nav-item ${activeTab === "events" ? "active" : ""}`}
+              onClick={() => setTab("events")}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                ✦
               </span>
-              <span className="metric-lbl">History Opens</span>
-            </div>
-            <div className="metric-box">
-              <span className="metric-num">{props.metrics.itemsHeard}</span>
-              <span className="metric-lbl">Items Heard</span>
-            </div>
-            <div className="metric-box">
-              <span className="metric-num">
-                {props.metrics.voicemailsPlayed}
-              </span>
-              <span className="metric-lbl">Messages Played</span>
-            </div>
-            <div className="metric-box">
-              <span className="metric-num">
-                {props.metrics.connectRate === null
-                  ? "—"
-                  : `${Math.round(props.metrics.connectRate * 100)}%`}
-              </span>
-              <span className="metric-lbl">Callback Connect</span>
-            </div>
-          </div>
-
-          {props.events.length === 0 ? (
-            <p className="empty-state">
-              Press the Thimble Missed Calls button on the phone to emit
-              structured V2 events.
-            </p>
-          ) : (
-            <ul className="call-log-list">
-              {props.events.map((ev) => (
-                <li key={ev.id} className="call-log-item event-item">
-                  <div className="call-log-top">
-                    <code className="event-type-code">{ev.eventType}</code>
-                    <span className="muted-sm">
-                      {formatTimeFromIso(
-                        ev.occurredAt,
-                        props.overview.callingHours.timezone,
-                      )}
-                    </span>
-                  </div>
-                  {ev.metadata && (
-                    <div className="muted-sm event-meta">
-                      {JSON.stringify(ev.metadata)}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+              <span>Events</span>
+            </button>
           )}
-        </div>
-      )}
+        </nav>
+
+        <div className="home-indicator" aria-hidden="true" />
+      </div>
     </section>
   );
 }

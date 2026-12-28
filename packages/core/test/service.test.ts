@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DEVICE_ID,
   InMemoryRepository,
+  SIBLING_DEVICE_ID,
   TinThimbleService,
 } from "../src/index.js";
 
@@ -92,5 +93,57 @@ describe("TinThimbleService (V1)", () => {
     expect(emergency.allowed).toBe(true);
     expect(emergency.emergency).toBe(true);
     expect(emergency.callRecord.outcome).toBe("answered");
+  });
+
+  it("enforces independent permissions, speed dials, and calling hours across sibling devices sharing contacts", () => {
+    const repo = new InMemoryRepository();
+    const service = new TinThimbleService(repo, () => DAYTIME_NOW);
+
+    // Same contact (Sam, 555-0103): approved on Kitchen, blocked on Maya's Room
+    const kitchenCallSam = service.placeOutboundCall({
+      deviceId: DEFAULT_DEVICE_ID,
+      phoneNumber: "555-0103",
+      now: DAYTIME_NOW,
+    });
+    expect(kitchenCallSam.allowed).toBe(true);
+
+    const mayaCallSam = service.placeOutboundCall({
+      deviceId: SIBLING_DEVICE_ID,
+      phoneNumber: "555-0103",
+      now: DAYTIME_NOW,
+    });
+    expect(mayaCallSam.allowed).toBe(false);
+    expect(mayaCallSam.blockReason).toBe("permission_revoked");
+
+    // Same contact (Uncle Ben, 555-0105): blocked on Kitchen, approved on Maya's Room
+    const kitchenCallBen = service.placeOutboundCall({
+      deviceId: DEFAULT_DEVICE_ID,
+      phoneNumber: "555-0105",
+      now: DAYTIME_NOW,
+    });
+    expect(kitchenCallBen.allowed).toBe(false);
+
+    const mayaCallBen = service.placeOutboundCall({
+      deviceId: SIBLING_DEVICE_ID,
+      phoneNumber: "555-0105",
+      now: DAYTIME_NOW,
+    });
+    expect(mayaCallBen.allowed).toBe(true);
+
+    // 7:30 PM PST (2026-12-27T03:30:00Z): open on Kitchen (until 8 PM), quiet on Maya's Room (closes 7 PM)
+    const bedtimeNow = new Date("2026-12-27T03:30:00.000Z");
+    const kitchenAt730 = service.placeOutboundCall({
+      deviceId: DEFAULT_DEVICE_ID,
+      phoneNumber: "555-0101",
+      now: bedtimeNow,
+    });
+    const mayaAt730 = service.placeOutboundCall({
+      deviceId: SIBLING_DEVICE_ID,
+      phoneNumber: "555-0101",
+      now: bedtimeNow,
+    });
+    expect(kitchenAt730.allowed).toBe(true);
+    expect(mayaAt730.allowed).toBe(false);
+    expect(mayaAt730.blockReason).toBe("outside_calling_hours");
   });
 });

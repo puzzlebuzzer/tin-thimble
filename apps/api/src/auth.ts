@@ -1,3 +1,7 @@
+/**
+ * Fastify preHandler middleware enforcing strict role boundaries via the x-role header.
+ * Keeps parent-only management routes isolated from child device endpoints (401 if missing, 403 if wrong role).
+ */
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 export type ApiRole = "parent" | "device";

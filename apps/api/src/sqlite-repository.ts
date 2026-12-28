@@ -1,3 +1,7 @@
+/**
+ * SQLite implementation of TinThimbleRepository using prepared statements.
+ * Translates between snake_case relational SQL tables and camelCase TypeScript domain models.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import {
   type BlockReason,
@@ -161,6 +165,21 @@ export class SqliteRepository implements TinThimbleRepository {
       isActive: row.is_active === 1,
       createdAt: row.created_at,
     };
+  }
+
+  listDevicesByFamily(familyId: string): Device[] {
+    const rows = this.db
+      .prepare(
+        "SELECT id, family_id, name, is_active, created_at FROM devices WHERE family_id = ? ORDER BY created_at ASC",
+      )
+      .all(familyId) as unknown as DeviceRow[];
+    return rows.map((row) => ({
+      id: row.id,
+      familyId: row.family_id,
+      name: row.name,
+      isActive: row.is_active === 1,
+      createdAt: row.created_at,
+    }));
   }
 
   listContactsByFamily(familyId: string): Contact[] {
